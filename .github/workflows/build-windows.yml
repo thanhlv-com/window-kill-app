@@ -149,3 +149,73 @@ jobs:
             dist/COMPATIBILITY.md `
             --title "${{ github.ref_name }}" `
             --generate-notes
+
+  sync-file-repo:
+    name: Sync window-kill-app.exe to thanhlv-com/file
+    needs: build-windows
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+    concurrency:
+      group: sync-window-kill-app-file
+      cancel-in-progress: false
+
+    steps:
+      - name: Download Windows .exe artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: window-kill-app-win
+          path: built-artifact
+
+      - name: Create GitHub App token for file repository
+        id: app_token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: 3766151
+          private-key: ${{ secrets.THANHLV_PRIVATE_KEY }}
+          owner: thanhlv-com
+          repositories: file
+
+      - name: Checkout thanhlv-com/file repository
+        uses: actions/checkout@v4
+        with:
+          repository: thanhlv-com/file
+          ref: main
+          token: ${{ steps.app_token.outputs.token }}
+          path: file-repo
+
+      - name: Copy window-kill-app.exe and push to thanhlv-com/file
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ARTIFACT_DIR="${GITHUB_WORKSPACE}/built-artifact"
+          if [ -f "${ARTIFACT_DIR}/window-kill-app.exe" ]; then
+            SOURCE_FILE="${ARTIFACT_DIR}/window-kill-app.exe"
+          elif [ -f "${ARTIFACT_DIR}/dist/window-kill-app.exe" ]; then
+            SOURCE_FILE="${ARTIFACT_DIR}/dist/window-kill-app.exe"
+          else
+            echo "Built executable not found in ${ARTIFACT_DIR}" >&2
+            exit 1
+          fi
+
+          REPO_DIR="${GITHUB_WORKSPACE}/file-repo"
+          TARGET_REL_DIR="public/files/canhan"
+          TARGET_REL_FILE="${TARGET_REL_DIR}/window-kill-app.exe"
+
+          mkdir -p "${REPO_DIR}/${TARGET_REL_DIR}"
+          cp -f "${SOURCE_FILE}" "${REPO_DIR}/${TARGET_REL_FILE}"
+
+          cd "${REPO_DIR}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "$(git status --porcelain -- "${TARGET_REL_FILE}")" ]; then
+            git add "${TARGET_REL_FILE}"
+            git commit -m "chore: sync window-kill-app.exe from window-kill-app (${GITHUB_SHA::7})"
+            git push origin main
+          else
+            echo "No changes detected in ${TARGET_REL_FILE}. Skipping push."
+          fi
