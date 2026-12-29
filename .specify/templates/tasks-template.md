@@ -9,7 +9,7 @@ description: "Task list template for feature implementation"
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: The examples below include test tasks. Tests are OPTIONAL - only include them if explicitly requested in the feature specification.
+**Tests**: Per Constitution Principle V, deterministic zero-dependency unit tests in `tests/unit/` (run via `ctest`) are **MANDATORY** for all `src/core/` additions or modifications. Changes to `src/win32/` or `resources/` MUST include Windows 10/11 verification steps in `quickstart.md`.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -21,10 +21,8 @@ description: "Task list template for feature implementation"
 
 ## Path Conventions
 
-- **Single project**: `src/`, `tests/` at repository root
-- **Web app**: `backend/src/`, `frontend/src/`
-- **Mobile**: `api/src/`, `ios/src/` or `android/src/`
-- Paths shown below assume single project - adjust based on plan.md structure
+- **window-kill-app (C++17 / CMake)**: `src/core/` (portable domain logic, zero `<windows.h>`), `src/win32/` (thin Win32 adapters), `resources/` (manifest & `.rc`), `tests/unit/` (host CTest suite), `COMPATIBILITY.md`
+- Adjust paths based on `plan.md` structure if a feature introduces additional build/CI files (e.g., `cmake/toolchains/`, `.github/workflows/`)
 
 <!--
   ============================================================================
@@ -149,14 +147,13 @@ Examples of foundational tasks (adjust based on your project):
 
 ## Phase N: Polish & Cross-Cutting Concerns
 
-**Purpose**: Improvements that affect multiple user stories
+**Purpose**: Improvements and constitutional verification gates affecting multiple user stories
 
-- [ ] TXXX [P] Documentation updates in docs/
-- [ ] TXXX Code cleanup and refactoring
-- [ ] TXXX Performance optimization across all stories
-- [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
-- [ ] TXXX Security hardening
-- [ ] TXXX Run quickstart.md validation
+- [ ] TXXX [P] Run host `ctest --output-on-failure` and verify zero compiler warnings (`-Wall -Wextra -Wpedantic` / `/W4 /permissive- /utf-8`)
+- [ ] TXXX Verify Windows Release x86 build, PE32 (`0x014C`) machine header, and zero external CRT DLL imports via CI / `dumpbin /dependents`
+- [ ] TXXX [P] Update `COMPATIBILITY.md` if Windows 10/11 support matrix, caveats, or signing behavior changed
+- [ ] TXXX Audit source file modularity (<300 lines target) and RAII handle safety in `src/win32/`
+- [ ] TXXX Run `quickstart.md` Windows 10/11 end-to-end verification checklist
 
 ---
 

@@ -83,6 +83,10 @@
 <!--
   ACTION REQUIRED: The content in this section represents placeholders.
   Fill them out with the right functional requirements.
+  Constitution alignment (see .specify/memory/constitution.md):
+  - Explicitly define silent failure / zero-UI behavior for error and edge paths.
+  - Explicitly state OS/shell/process protection and user-privacy boundaries when applicable.
+  - Note any Windows 10 (1507+) / Windows 11 OS-enforced limits to reflect in COMPATIBILITY.md.
 -->
 
 ### Functional Requirements

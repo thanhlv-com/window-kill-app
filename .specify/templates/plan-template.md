@@ -40,7 +40,14 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+Verify compliance against `.specify/memory/constitution.md`:
+
+- **I. Portable Core & Thin Win32 Separation**: New/changed domain policies reside in `src/core/` (zero `<windows.h>`); Win32/COM/handle code stays isolated in `src/win32/` with RAII wrappers.
+- **II. Zero-Dependency Universal Standalone Binary**: Uses built-in Windows SDK libraries only, static CRT, universal PE32 (`x86`), architecture-neutral manifest, and Windows 10 (1507+) / Windows 11 compatibility.
+- **III. Stealth Operation & Strictly Silent Resilience**: Preserves zero visible UI / console / Taskbar / System Tray / Task Manager Apps footprint, single-instance + UAC fallback, and strictly silent error handling.
+- **IV. OS Safety, Process Protection & User Privacy**: Preserves Windows 10/11 OS/shell/self protections, graceful Explorer folder close, and strict interactive-user Desktop isolation under Over-the-Shoulder UAC.
+- **V. Host-Testable Core & CI Binary Verification**: Includes `tests/unit/` CTest coverage for `src/core/` changes, strict warning/UTF-8 compliance, and passes CI PE32/zero-external-CRT checks.
+- **VI. Simplicity & Focused Modularity**: Keeps source files compact (<300 lines target) and documents any OS-enforced limits in `COMPATIBILITY.md`.
 
 ## Project Structure
 
