@@ -12,7 +12,7 @@ namespace core {
 namespace {
 
 bool isOpenAppWindow(const WindowDescriptor& win) noexcept {
-    if (!win.isVisible) {
+    if (win.isMessageOnly || !win.isVisible) {
         return false;
     }
 
@@ -37,7 +37,8 @@ KillPlan buildKillPlan(
     const std::vector<WindowDescriptor>& windows,
     const std::vector<ProcessDescriptor>& processes,
     uint32_t currentPid,
-    uint32_t currentSessionId) {
+    uint32_t currentSessionId,
+    TerminationScope scope) {
     KillPlan plan;
 
     std::unordered_map<uint32_t, const ProcessDescriptor*> byPid;
@@ -52,6 +53,32 @@ KillPlan buildKillPlan(
             childrenByParent[proc.parentPid].push_back(proc.pid);
         }
     }
+
+    auto hasProtectedDiskFreezeAncestor = [&](uint32_t startPid) -> bool {
+        std::unordered_set<uint32_t> visited;
+        uint32_t cursor = startPid;
+        while (visited.insert(cursor).second) {
+            const auto it = byPid.find(cursor);
+            if (it == byPid.end()) {
+                return false;
+            }
+            const uint32_t parentPid = it->second->parentPid;
+            if (parentPid == 0 || parentPid == cursor) {
+                return false;
+            }
+            const auto parentIt = byPid.find(parentPid);
+            if (parentIt == byPid.end()) {
+                return false;
+            }
+            if (isProtectedDiskFreezeProcess(
+                    parentIt->second->imageName,
+                    parentIt->second->executablePath)) {
+                return true;
+            }
+            cursor = parentPid;
+        }
+        return false;
+    };
 
     auto isEligible = [&](uint32_t pid) -> bool {
         if (pid == 0 || pid == 4 || pid == currentPid) {
@@ -68,6 +95,26 @@ KillPlan buildKillPlan(
         if (isProtectedSystemProcess(proc->imageName)) {
             return false;
         }
+        if (isProtectedDiskFreezeProcess(proc->imageName, proc->executablePath)) {
+            return false;
+        }
+        if (hasProtectedDiskFreezeAncestor(pid)) {
+            return false;
+        }
+        return true;
+    };
+
+    auto isEligibleForHiddenOrTray = [&](uint32_t pid) -> bool {
+        if (!isEligible(pid)) {
+            return false;
+        }
+        const ProcessDescriptor* proc = byPid[pid];
+        if (isProtectedWindowsSystemPath(proc->executablePath)) {
+            return false;
+        }
+        if (toLowerAscii(proc->imageName) == L"conhost.exe") {
+            return false;
+        }
         return true;
     };
 
@@ -75,28 +122,45 @@ KillPlan buildKillPlan(
     std::unordered_set<uint64_t> explorerHandles;
 
     for (const auto& win : windows) {
-        if (!isOpenAppWindow(win)) {
-            continue;
-        }
+        if (isOpenAppWindow(win)) {
+            if (isFileExplorerFolderClass(win.className)) {
+                if (win.handleId != 0 && explorerHandles.insert(win.handleId).second) {
+                    plan.explorerWindowsToClose.push_back(win.handleId);
+                }
+                continue;
+            }
 
-        if (isFileExplorerFolderClass(win.className)) {
-            if (win.handleId != 0 && explorerHandles.insert(win.handleId).second) {
-                plan.explorerWindowsToClose.push_back(win.handleId);
+            const auto ownerIt = byPid.find(win.ownerPid);
+            if (ownerIt != byPid.end() && isUwpFrameHostProcess(ownerIt->second->imageName)) {
+                for (uint32_t childPid : win.hostedChildPids) {
+                    if (childPid != win.ownerPid && isEligible(childPid)) {
+                        seedPids.insert(childPid);
+                    }
+                }
+                continue;
+            }
+
+            if (isEligible(win.ownerPid)) {
+                seedPids.insert(win.ownerPid);
             }
             continue;
         }
 
+        if (scope != TerminationScope::OpenAndSystemTray) {
+            continue;
+        }
+
+        if (isShellDesktopWindowClass(win.className) || isFileExplorerFolderClass(win.className)) {
+            continue;
+        }
+
+        // Preserve suspended/cloaked UWP hosts (ApplicationFrameHost.exe).
         const auto ownerIt = byPid.find(win.ownerPid);
         if (ownerIt != byPid.end() && isUwpFrameHostProcess(ownerIt->second->imageName)) {
-            for (uint32_t childPid : win.hostedChildPids) {
-                if (childPid != win.ownerPid && isEligible(childPid)) {
-                    seedPids.insert(childPid);
-                }
-            }
             continue;
         }
 
-        if (isEligible(win.ownerPid)) {
+        if (isEligibleForHiddenOrTray(win.ownerPid)) {
             seedPids.insert(win.ownerPid);
         }
     }

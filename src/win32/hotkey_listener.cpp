@@ -1,5 +1,7 @@
 #include "win32/hotkey_listener.hpp"
 
+#include <utility>
+
 namespace win32 {
 
 namespace {
@@ -12,12 +14,13 @@ HotkeyListener::~HotkeyListener() noexcept {
     cleanup();
 }
 
-bool HotkeyListener::initialize(HINSTANCE instance, Callback onF1, Callback onF2) {
+bool HotkeyListener::initialize(HINSTANCE instance, Callback onF1, Callback onF2, Callback onF11) {
     cleanup();
 
     instance_ = instance;
     onF1_ = std::move(onF1);
     onF2_ = std::move(onF2);
+    onF11_ = std::move(onF11);
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(WNDCLASSEXW);
@@ -50,11 +53,13 @@ bool HotkeyListener::initialize(HINSTANCE instance, Callback onF1, Callback onF2
 
     registeredF1_ = RegisterHotKey(hwnd_, kHotkeyF1Id, MOD_NOREPEAT, VK_F1) != FALSE;
     registeredF2_ = RegisterHotKey(hwnd_, kHotkeyF2Id, MOD_NOREPEAT, VK_F2) != FALSE;
+    registeredF11_ = RegisterHotKey(hwnd_, kHotkeyF11Id, MOD_NOREPEAT, VK_F11) != FALSE;
 
     fallbackF1_ = !registeredF1_;
     fallbackF2_ = !registeredF2_;
+    fallbackF11_ = !registeredF11_;
 
-    if (fallbackF1_ || fallbackF2_) {
+    if (fallbackF1_ || fallbackF2_ || fallbackF11_) {
         activeInstance_ = this;
         keyboardHook_.reset(SetWindowsHookExW(
             WH_KEYBOARD_LL,
@@ -65,8 +70,9 @@ bool HotkeyListener::initialize(HINSTANCE instance, Callback onF1, Callback onF2
 
     const bool hasF1 = registeredF1_ || (fallbackF1_ && keyboardHook_.valid());
     const bool hasF2 = registeredF2_ || (fallbackF2_ && keyboardHook_.valid());
+    const bool hasF11 = registeredF11_ || (fallbackF11_ && keyboardHook_.valid());
 
-    return hasF1 || hasF2;
+    return hasF1 || hasF2 || hasF11;
 }
 
 int HotkeyListener::runMessageLoop() {
@@ -98,6 +104,8 @@ LRESULT CALLBACK HotkeyListener::windowProc(
                 self->onF1_();
             } else if (wParam == kHotkeyF2Id && self->onF2_) {
                 self->onF2_();
+            } else if (wParam == kHotkeyF11Id && self->onF11_) {
+                self->onF11_();
             }
             return 0;
         }
@@ -109,6 +117,11 @@ LRESULT CALLBACK HotkeyListener::windowProc(
 
         if (msg == kMsgFallbackF2 && self->onF2_) {
             self->onF2_();
+            return 0;
+        }
+
+        if (msg == kMsgFallbackF11 && self->onF11_) {
+            self->onF11_();
             return 0;
         }
     }
@@ -152,6 +165,17 @@ LRESULT CALLBACK HotkeyListener::lowLevelKeyboardProc(
             if (isKeyUp) {
                 activeInstance_->f2Down_ = false;
             }
+        } else if (activeInstance_->fallbackF11_ && kb->vkCode == VK_F11) {
+            if (isKeyDown) {
+                if (!activeInstance_->f11Down_) {
+                    activeInstance_->f11Down_ = true;
+                    PostMessageW(activeInstance_->hwnd_, kMsgFallbackF11, 0, 0);
+                }
+                return 1;
+            }
+            if (isKeyUp) {
+                activeInstance_->f11Down_ = false;
+            }
         }
     }
 
@@ -173,6 +197,10 @@ void HotkeyListener::cleanup() noexcept {
             UnregisterHotKey(hwnd_, kHotkeyF2Id);
             registeredF2_ = false;
         }
+        if (registeredF11_) {
+            UnregisterHotKey(hwnd_, kHotkeyF11Id);
+            registeredF11_ = false;
+        }
         DestroyWindow(hwnd_);
         hwnd_ = nullptr;
     }
@@ -184,8 +212,10 @@ void HotkeyListener::cleanup() noexcept {
 
     fallbackF1_ = false;
     fallbackF2_ = false;
+    fallbackF11_ = false;
     f1Down_ = false;
     f2Down_ = false;
+    f11Down_ = false;
 }
 
 }  // namespace win32

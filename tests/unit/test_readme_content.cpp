@@ -41,12 +41,16 @@ TEST_CASE(ReadmeContent_PlacesVietnameseFirstAndEnglishSecondWithCoreTopics) {
     const std::string viSection = content.substr(viHeader, enHeader - viHeader);
     const std::string enSection = content.substr(enHeader);
 
-    // Vietnamese section covers F1, F2, Virtual Desktops, Desktop\image, UAC/fallback, System Tray & Task Manager
+    // Vietnamese section covers F1, F2, F11, Virtual Desktops, Desktop\image, UAC/fallback, System Tray, disk-freeze & Task Manager
     EXPECT_TRUE(viSection.find(u8"[F1]") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"[F2]") != std::string::npos);
+    EXPECT_TRUE(viSection.find(u8"[F11]") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"Desktop\\image\\") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"Virtual Desktops") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"System Tray") != std::string::npos);
+    EXPECT_TRUE(viSection.find(u8"Deep Freeze") != std::string::npos);
+    EXPECT_TRUE(viSection.find(u8"Shadow Defender") != std::string::npos);
+    EXPECT_TRUE(viSection.find(u8"Toolwiz Time Freeze") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"Task Manager") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"End Task") != std::string::npos);
     EXPECT_TRUE(viSection.find(u8"Administrator") != std::string::npos);
@@ -54,9 +58,13 @@ TEST_CASE(ReadmeContent_PlacesVietnameseFirstAndEnglishSecondWithCoreTopics) {
     // English section covers equivalent topics
     EXPECT_TRUE(enSection.find(u8"[F1]") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"[F2]") != std::string::npos);
+    EXPECT_TRUE(enSection.find(u8"[F11]") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"Desktop\\image\\") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"Virtual Desktops") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"System Tray") != std::string::npos);
+    EXPECT_TRUE(enSection.find(u8"Deep Freeze") != std::string::npos);
+    EXPECT_TRUE(enSection.find(u8"Shadow Defender") != std::string::npos);
+    EXPECT_TRUE(enSection.find(u8"Toolwiz Time Freeze") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"Task Manager") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"End Task") != std::string::npos);
     EXPECT_TRUE(enSection.find(u8"Administrator") != std::string::npos);

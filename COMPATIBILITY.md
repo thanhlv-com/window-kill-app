@@ -29,7 +29,11 @@
 - **Over-the-Shoulder UAC (Standard User + Separate Admin Account)**:
   - When a standard user launches `window-kill-app.exe` and approves UAC using a different Administrator account's credentials, `F1` screenshots are still saved exclusively to the **interactive logged-in user's** `<Desktop>\image` folder (including OneDrive-redirected Desktop). If writing to that folder fails due to permissions, the utility fails silently and **never** writes screenshots into the separate Administrator account's Desktop.
 - **Multiple Virtual Desktops (`F2`)**:
-  - Pressing `F2` closes open user applications (Win32, UWP, and File Explorer folders) across **all Virtual Desktops** in the current logon session while preserving Windows shell components, core OS processes, and tray-only background applications.
+  - Pressing `F2` closes open user applications (Win32, UWP, and File Explorer folders) across **all Virtual Desktops** in the current logon session while preserving Windows shell components, core OS processes, built-in disk-freeze utilities, and tray-only background applications.
+- **System Tray & Hidden User Apps (`F11`) & Disk-Freeze Protection**:
+  - Pressing `F11` closes everything covered by `F2` **plus** all non-Windows user applications in the **System Tray** (both visible and overflow `^` areas) and hidden user-session GUI applications (including `HWND_MESSAGE` tray hosts) across Windows 10 (1507–22H2) and Windows 11 (21H2–24H2+), then silently sweeps stale tray ghost icons without restarting `explorer.exe`.
+  - Built-in zero-config protection automatically skips **Deep Freeze**, **Shadow Defender**, **Toolwiz Time Freeze**, and common disk-freeze/rollback peers (Reboot Restore Rx, RollBack Rx, Drive Vaccine, Returnil, ShadowUser, Comodo Time Machine, CleanSlate) — along with their child processes — on both `F2` and `F11`.
+  - Third-party applications protected by OS kernel self-defense or running elevated while `window-kill-app.exe` is in standard-user fallback mode are skipped silently without dialogs or hangs.
 - **DRM / Capture-Protected Windows (`F1`)**:
   - Windows 10 (2004+) and Windows 11 applications using OS-level capture exclusion (`WDA_EXCLUDEFROMCAPTURE`) appear blank/black inside captured PNGs by OS design; screenshot saving continues silently without errors.
 

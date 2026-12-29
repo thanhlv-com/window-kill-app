@@ -40,6 +40,7 @@ if(WIN32)
         src/win32/elevation.cpp
         src/win32/hotkey_listener.cpp
         src/win32/screenshot_capture.cpp
+        src/win32/tray_refresh.cpp
         src/win32/process_terminator.cpp
         src/win32/readme_writer.cpp
         resources/app.rc

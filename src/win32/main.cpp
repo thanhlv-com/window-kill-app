@@ -97,7 +97,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     if (!listener.initialize(
             hInstance,
             [forwardedDesktopDir]() { win32::captureScreenshotToDesktopImage(forwardedDesktopDir); },
-            []() { win32::forceTerminateOpenApps(); })) {
+            []() { win32::forceTerminateOpenApps(); },
+            []() { win32::forceTerminateOpenAndTrayApps(); })) {
         return 0;
     }
 

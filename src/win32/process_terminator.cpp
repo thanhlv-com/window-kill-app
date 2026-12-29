@@ -6,15 +6,19 @@
 #include <tlhelp32.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "core/process_selector.hpp"
 #include "core/protected_processes.hpp"
 #include "win32/raii_handles.hpp"
+#include "win32/tray_refresh.hpp"
 
 namespace win32 {
 
@@ -40,6 +44,31 @@ struct WindowCloakStatus {
     bool isOnOtherVirtualDesktop = false;
 };
 
+std::wstring queryProcessExecutablePath(DWORD pid) {
+    if (pid == 0 || pid == 4) {
+        return {};
+    }
+
+    UniqueHandle procHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+    if (!procHandle.valid()) {
+        return {};
+    }
+
+    std::wstring buffer(512, L'\0');
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        DWORD size = static_cast<DWORD>(buffer.size());
+        if (QueryFullProcessImageNameW(procHandle.get(), 0, buffer.data(), &size) != FALSE) {
+            buffer.resize(size);
+            return buffer;
+        }
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+            break;
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+    return {};
+}
+
 std::vector<core::ProcessDescriptor> snapshotProcesses() {
     std::vector<core::ProcessDescriptor> result;
     UniqueHandle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
@@ -49,7 +78,6 @@ std::vector<core::ProcessDescriptor> snapshotProcesses() {
 
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(PROCESSENTRY32W);
-
     if (Process32FirstW(snapshot.get(), &entry) == FALSE) {
         return result;
     }
@@ -63,6 +91,7 @@ std::vector<core::ProcessDescriptor> snapshotProcesses() {
         desc.parentPid = entry.th32ParentProcessID;
         desc.sessionId = sessionId;
         desc.imageName = entry.szExeFile;
+        desc.executablePath = queryProcessExecutablePath(entry.th32ProcessID);
         result.push_back(std::move(desc));
     } while (Process32NextW(snapshot.get(), &entry) != FALSE);
 
@@ -74,16 +103,11 @@ WindowCloakStatus inspectWindowCloakStatus(
     IVirtualDesktopManager* vdm,
     bool isUwpFrameOrCoreWindow) noexcept {
     DWORD cloaked = 0;
-    const HRESULT hr = DwmGetWindowAttribute(
-        hwnd,
-        DWMWA_CLOAKED,
-        &cloaked,
-        sizeof(cloaked));
+    const HRESULT hr = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (FAILED(hr) || cloaked == 0) {
         return {false, false};
     }
 
-    // Only pure shell cloaking (DWM_CLOAKED_SHELL) can represent an open window on another Virtual Desktop.
     if (cloaked != DWM_CLOAKED_SHELL) {
         return {true, false};
     }
@@ -92,26 +116,16 @@ WindowCloakStatus inspectWindowCloakStatus(
         BOOL onCurrentDesktop = TRUE;
         if (SUCCEEDED(vdm->IsWindowOnCurrentVirtualDesktop(hwnd, &onCurrentDesktop))) {
             if (onCurrentDesktop != FALSE) {
-                // Cloaked by shell on the current desktop (e.g., suspended UWP host or hidden shell UI).
                 return {true, false};
             }
-
             GUID desktopId = GUID_NULL;
-            if (SUCCEEDED(vdm->GetWindowDesktopId(hwnd, &desktopId)) &&
-                IsEqualGUID(desktopId, GUID_NULL) == FALSE) {
-                return {true, true};
-            }
-            return {true, false};
+            const bool validDesktop =
+                SUCCEEDED(vdm->GetWindowDesktopId(hwnd, &desktopId)) &&
+                IsEqualGUID(desktopId, GUID_NULL) == FALSE;
+            return {true, validDesktop};
         }
     }
-
-    // Fallback when IVirtualDesktopManager is unavailable (e.g., cross-account OTS elevation):
-    // classic Win32 windows receive pure DWM_CLOAKED_SHELL solely when hosted on another Virtual Desktop.
-    if (!isUwpFrameOrCoreWindow) {
-        return {true, true};
-    }
-
-    return {true, false};
+    return {true, !isUwpFrameOrCoreWindow};
 }
 
 struct ChildPidCollector {
@@ -135,6 +149,7 @@ BOOL CALLBACK collectChildPidsProc(HWND childHwnd, LPARAM lParam) {
 struct WindowEnumContext {
     const std::unordered_map<uint32_t, std::wstring>* imageByPid = nullptr;
     IVirtualDesktopManager* virtualDesktopManager = nullptr;
+    bool includeHiddenWindows = false;
     std::vector<core::WindowDescriptor> windows;
 };
 
@@ -142,7 +157,7 @@ BOOL CALLBACK enumTopLevelWindowsProc(HWND hwnd, LPARAM lParam) {
     auto* ctx = reinterpret_cast<WindowEnumContext*>(lParam);
 
     const bool visible = IsWindowVisible(hwnd) != FALSE;
-    if (!visible) {
+    if (!visible && !ctx->includeHiddenWindows) {
         return TRUE;
     }
 
@@ -153,27 +168,21 @@ BOOL CALLBACK enumTopLevelWindowsProc(HWND hwnd, LPARAM lParam) {
     }
 
     wchar_t classBuf[256] = {};
-    const int classLen = GetClassNameW(
-        hwnd,
-        classBuf,
-        static_cast<int>(sizeof(classBuf) / sizeof(wchar_t)));
+    const int classLen = GetClassNameW(hwnd, classBuf, 256);
     const std::wstring className =
         classLen > 0 ? std::wstring(classBuf, static_cast<size_t>(classLen)) : std::wstring{};
 
     bool isUwpHost = false;
     if (ctx->imageByPid != nullptr) {
         const auto it = ctx->imageByPid->find(ownerPid);
-        if (it != ctx->imageByPid->end() && core::isUwpFrameHostProcess(it->second)) {
-            isUwpHost = true;
-        }
+        isUwpHost = (it != ctx->imageByPid->end() && core::isUwpFrameHostProcess(it->second));
     }
 
-    const bool isCoreWindow =
-        core::toLowerAscii(className) == L"windows.ui.core.corewindow";
-    const WindowCloakStatus cloakStatus = inspectWindowCloakStatus(
-        hwnd,
-        ctx->virtualDesktopManager,
-        isUwpHost || isCoreWindow);
+    WindowCloakStatus cloakStatus{};
+    if (visible) {
+        const bool isCoreWindow = core::toLowerAscii(className) == L"windows.ui.core.corewindow";
+        cloakStatus = inspectWindowCloakStatus(hwnd, ctx->virtualDesktopManager, isUwpHost || isCoreWindow);
+    }
 
     const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
@@ -188,7 +197,7 @@ BOOL CALLBACK enumTopLevelWindowsProc(HWND hwnd, LPARAM lParam) {
     desc.hasOwnerWindow = GetWindow(hwnd, GW_OWNER) != nullptr;
     desc.isOnOtherVirtualDesktop = cloakStatus.isOnOtherVirtualDesktop;
 
-    if (isUwpHost && (!desc.isCloaked || desc.isOnOtherVirtualDesktop)) {
+    if (visible && isUwpHost && (!desc.isCloaked || desc.isOnOtherVirtualDesktop)) {
         ChildPidCollector collector{};
         collector.framePid = ownerPid;
         EnumChildWindows(hwnd, &collectChildPidsProc, reinterpret_cast<LPARAM>(&collector));
@@ -199,9 +208,7 @@ BOOL CALLBACK enumTopLevelWindowsProc(HWND hwnd, LPARAM lParam) {
     return TRUE;
 }
 
-}  // namespace
-
-void forceTerminateOpenApps() noexcept {
+void executeTerminationSweep(core::TerminationScope scope) noexcept {
     SweepGuard guard;
     if (!guard.acquired) {
         return;
@@ -214,6 +221,7 @@ void forceTerminateOpenApps() noexcept {
             return;
         }
 
+        const bool includeTrayAndHidden = (scope == core::TerminationScope::OpenAndSystemTray);
         const std::vector<core::ProcessDescriptor> processes = snapshotProcesses();
         if (processes.empty()) {
             return;
@@ -226,24 +234,22 @@ void forceTerminateOpenApps() noexcept {
         }
 
         ComPtr<IVirtualDesktopManager> vdm;
-        CoCreateInstance(
-            CLSID_VirtualDesktopManager,
-            nullptr,
-            CLSCTX_INPROC_SERVER,
-            IID_PPV_ARGS(vdm.put()));
+        CoCreateInstance(CLSID_VirtualDesktopManager, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(vdm.put()));
 
-        WindowEnumContext enumCtx{};
-        enumCtx.imageByPid = &imageByPid;
-        enumCtx.virtualDesktopManager = vdm.get();
+        WindowEnumContext enumCtx{&imageByPid, vdm.get(), includeTrayAndHidden, {}};
         EnumWindows(&enumTopLevelWindowsProc, reinterpret_cast<LPARAM>(&enumCtx));
 
-        const core::KillPlan plan = core::buildKillPlan(
-            enumCtx.windows,
-            processes,
-            currentPid,
-            currentSessionId);
+        if (includeTrayAndHidden) {
+            auto msgWindows = enumerateMessageOnlyWindows();
+            enumCtx.windows.insert(
+                enumCtx.windows.end(),
+                std::make_move_iterator(msgWindows.begin()),
+                std::make_move_iterator(msgWindows.end()));
+        }
 
-        // Close File Explorer folder windows without terminating explorer.exe (Desktop/Taskbar).
+        const core::KillPlan plan =
+            core::buildKillPlan(enumCtx.windows, processes, currentPid, currentSessionId, scope);
+
         for (uint64_t rawHandle : plan.explorerWindowsToClose) {
             HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(rawHandle));
             if (IsWindow(hwnd) != FALSE) {
@@ -251,16 +257,31 @@ void forceTerminateOpenApps() noexcept {
             }
         }
 
-        // Force-terminate every targeted application process directly (bypasses dialogs & hung UI).
         for (uint32_t pid : plan.pidsToTerminate) {
             UniqueHandle procHandle(OpenProcess(PROCESS_TERMINATE, FALSE, pid));
             if (procHandle.valid()) {
                 TerminateProcess(procHandle.get(), 1);
             }
         }
+
+        if (includeTrayAndHidden && !plan.pidsToTerminate.empty()) {
+            // Allow asynchronous kernel process/HWND teardown before sweeping stale tray icons.
+            Sleep(120);
+            refreshNotificationAreaGhostIcons();
+        }
     } catch (...) {
         // Silent operation: never display error UI or crash the background utility.
     }
+}
+
+}  // namespace
+
+void forceTerminateOpenApps() noexcept {
+    executeTerminationSweep(core::TerminationScope::OpenWindowsOnly);
+}
+
+void forceTerminateOpenAndTrayApps() noexcept {
+    executeTerminationSweep(core::TerminationScope::OpenAndSystemTray);
 }
 
 }  // namespace win32

@@ -6,6 +6,11 @@
 
 namespace core {
 
+enum class TerminationScope {
+    OpenWindowsOnly,
+    OpenAndSystemTray
+};
+
 struct WindowDescriptor {
     uint64_t handleId = 0;
     uint32_t ownerPid = 0;
@@ -17,6 +22,7 @@ struct WindowDescriptor {
     bool isAppWindow = false;
     bool hasOwnerWindow = false;
     bool isOnOtherVirtualDesktop = false;
+    bool isMessageOnly = false;
 };
 
 struct ProcessDescriptor {
@@ -24,6 +30,7 @@ struct ProcessDescriptor {
     uint32_t parentPid = 0;
     uint32_t sessionId = 0;
     std::wstring imageName;
+    std::wstring executablePath;
 };
 
 struct KillPlan {
@@ -35,6 +42,7 @@ KillPlan buildKillPlan(
     const std::vector<WindowDescriptor>& windows,
     const std::vector<ProcessDescriptor>& processes,
     uint32_t currentPid,
-    uint32_t currentSessionId);
+    uint32_t currentSessionId,
+    TerminationScope scope = TerminationScope::OpenWindowsOnly);
 
 }  // namespace core
