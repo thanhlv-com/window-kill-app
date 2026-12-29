@@ -26,10 +26,12 @@ ctest --test-dir build-tests --output-on-failure -V
 ### Option A — Native Windows (MSVC x86 / Win32)
 
 ```powershell
-cmake -S . -B build-win32 -G "Visual Studio 17 2022" -A Win32 -DBUILD_TESTING=ON
+cmake -S . -B build-win32 -A Win32 -DBUILD_TESTING=ON
 cmake --build build-win32 --config Release --parallel
 ctest --test-dir build-win32 -C Release --output-on-failure -V
 ```
+
+*(Alternatively, inside an `x86` Visual Studio Developer PowerShell, build with `-G Ninja -DCMAKE_BUILD_TYPE=Release` to produce `build-win32\window-kill-app.exe` independently of the installed Visual Studio version.)*
 
 Output binary: `build-win32\Release\window-kill-app.exe` (PE32 32-bit executable, static CRT `/MT`).
 

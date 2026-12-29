@@ -21,25 +21,38 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure CMake (MSVC Win32 / Universal x86)
+      - name: Configure, build, test & verify PE32 (x86) binary
         shell: pwsh
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A Win32 -DBUILD_TESTING=ON
+          $ErrorActionPreference = "Stop"
 
-      - name: Build Release binary & unit tests
-        shell: pwsh
-        run: |
-          cmake --build build --config Release --parallel
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
 
-      - name: Run CTest unit tests
-        shell: pwsh
-        run: |
-          ctest --test-dir build -C Release --output-on-failure -V
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) {
+            throw "Visual Studio with C++ x86/x64 build tools not found."
+          }
+          Write-Host "Using Visual Studio installation: $vsPath"
 
-      - name: Verify PE32 (x86) binary & static runtime linking
-        shell: pwsh
-        run: |
-          $exe = "build\Release\window-kill-app.exe"
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x86 -host_arch=x64"
+
+          $generator = if (Get-Command ninja -ErrorAction SilentlyContinue) { "Ninja" } else { "NMake Makefiles" }
+          Write-Host "Using CMake generator: $generator"
+
+          cmake -S . -B build -G $generator -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
+
+          cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
+
+          ctest --test-dir build --output-on-failure -V
+          if ($LASTEXITCODE -ne 0) { throw "CTest failed ($LASTEXITCODE)" }
+
+          $exe = "build\window-kill-app.exe"
           if (-not (Test-Path $exe)) {
             throw "Expected executable not found at $exe"
           }
@@ -54,19 +67,10 @@ jobs:
           Write-Host ("Verified PE32 x86 machine header: 0x{0:X4}" -f $machine)
 
           # Verify zero external VC++ / MinGW runtime DLL dependencies
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          if (Test-Path $vswhere) {
-            $vsPath = & $vswhere -latest -products * -property installationPath
-            $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter dumpbin.exe -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } |
-              Select-Object -First 1 -ExpandProperty FullName
-            if ($dumpbin) {
-              $deps = & $dumpbin /dependents $exe
-              $deps | Write-Host
-              if ($deps -match "(VCRUNTIME|MSVCP|UCRTBASE|libgcc|libstdc\+\+)") {
-                throw "Unexpected external CRT runtime dependency detected!"
-              }
-            }
+          $deps = & dumpbin /dependents $exe
+          $deps | Write-Host
+          if ($deps -match "(VCRUNTIME|MSVCP|UCRTBASE|libgcc|libstdc\+\+)") {
+            throw "Unexpected external CRT runtime dependency detected!"
           }
 
       - name: Optional Authenticode code signing
@@ -75,7 +79,9 @@ jobs:
           WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
           WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
         run: |
-          $exe = "build\Release\window-kill-app.exe"
+          $ErrorActionPreference = "Stop"
+          $exe = "build\window-kill-app.exe"
+
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_BASE64) -or
               [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_PASSWORD)) {
             Write-Host "Code-signing secrets not configured; skipping Authenticode signing and publishing unsigned binary."
@@ -111,7 +117,8 @@ jobs:
       - name: Package & checksum standalone .exe
         shell: pwsh
         run: |
-          $exe = "build\Release\window-kill-app.exe"
+          $ErrorActionPreference = "Stop"
+          $exe = "build\window-kill-app.exe"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item $exe "dist\window-kill-app.exe" -Force
           Copy-Item "COMPATIBILITY.md" "dist\COMPATIBILITY.md" -Force
