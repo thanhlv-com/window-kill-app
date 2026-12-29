@@ -15,7 +15,7 @@ enum class StartupDecision {
     RunStandardFallback
 };
 
-StartupDecision decideInitialStartup(const StartupContext& ctx) noexcept;
+StartupDecision decideInitialStartup(const StartupContext& context) noexcept;
 StartupDecision decideAfterElevationAttempt(bool elevationSucceeded) noexcept;
 
 }  // namespace core

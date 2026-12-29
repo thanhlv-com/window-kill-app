@@ -2,16 +2,16 @@
 
 namespace core {
 
-StartupDecision decideInitialStartup(const StartupContext& ctx) noexcept {
-    if (ctx.alreadyRunning) {
+StartupDecision decideInitialStartup(const StartupContext& context) noexcept {
+    if (context.alreadyRunning) {
         return StartupDecision::ExitSilent;
     }
 
-    if (ctx.isElevated) {
+    if (context.isElevated) {
         return StartupDecision::RunElevated;
     }
 
-    if (ctx.noElevateFlag) {
+    if (context.noElevateFlag) {
         return StartupDecision::RunStandardFallback;
     }
 

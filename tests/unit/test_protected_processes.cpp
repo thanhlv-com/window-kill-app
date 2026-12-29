@@ -2,6 +2,7 @@
 
 #include "core/protected_processes.hpp"
 
+using core::isConsoleHostProcess;
 using core::isFileExplorerFolderClass;
 using core::isGenericHostProcess;
 using core::isProtectedDiskFreezeProcess;
@@ -32,7 +33,7 @@ TEST_CASE(ProtectedProcesses_ProtectsCoreWindowsProcessesCaseInsensitively) {
     EXPECT_FALSE(isProtectedSystemProcess(L"Code.exe"));
 }
 
-TEST_CASE(ProtectedProcesses_ClassifiesGenericHostsAndUwpHost) {
+TEST_CASE(ProtectedProcesses_ClassifiesGenericHostsUwpAndConsoleHost) {
     EXPECT_TRUE(isGenericHostProcess(L"cmd.exe"));
     EXPECT_TRUE(isGenericHostProcess(L"PowerShell.exe"));
     EXPECT_TRUE(isGenericHostProcess(L"python.exe"));
@@ -41,6 +42,9 @@ TEST_CASE(ProtectedProcesses_ClassifiesGenericHostsAndUwpHost) {
 
     EXPECT_TRUE(isUwpFrameHostProcess(L"ApplicationFrameHost.exe"));
     EXPECT_FALSE(isUwpFrameHostProcess(L"explorer.exe"));
+
+    EXPECT_TRUE(isConsoleHostProcess(L"ConHost.exe"));
+    EXPECT_FALSE(isConsoleHostProcess(L"notepad.exe"));
 }
 
 TEST_CASE(ProtectedProcesses_ClassifiesShellAndExplorerWindowClasses) {
@@ -54,12 +58,10 @@ TEST_CASE(ProtectedProcesses_ClassifiesShellAndExplorerWindowClasses) {
     EXPECT_FALSE(isFileExplorerFolderClass(L"Notepad"));
 }
 
-TEST_CASE(ProtectedProcesses_ProtectsWindows10AndWindows11EraProcessesAndShellClasses) {
-    // Windows 10 (1809-1909) & Touch Keyboard
-    EXPECT_TRUE(isProtectedSystemProcess(L"WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe"));
+TEST_CASE(ProtectedProcesses_ProtectsWin10AndWin11ProcessesAndShellClasses) {
+    EXPECT_TRUE(isProtectedSystemProcess(
+        L"WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"TabTip.exe"));
-
-    // Windows 11 (21H2-24H2+) shell, widgets, security & system brokers
     EXPECT_TRUE(isProtectedSystemProcess(L"ShellHost.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"SecurityHealthHost.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"WidgetBoard.exe"));
@@ -70,15 +72,15 @@ TEST_CASE(ProtectedProcesses_ProtectsWindows10AndWindows11EraProcessesAndShellCl
     EXPECT_TRUE(isProtectedSystemProcess(L"PickerHost.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"BackgroundTaskHost.exe"));
 
-    // Windows 11 Taskbar & Task View shell window classes
     EXPECT_TRUE(isShellDesktopWindowClass(L"XamlExplorerHostIslandWindow"));
     EXPECT_TRUE(isShellDesktopWindowClass(L"Top Level Window for Overflow XAML Island"));
     EXPECT_TRUE(isShellDesktopWindowClass(L"TaskListThumbnailWnd"));
     EXPECT_TRUE(isShellDesktopWindowClass(L"Shell_InputSwitchTopWindow"));
     EXPECT_TRUE(isShellDesktopWindowClass(L"MultitaskingViewFrame"));
     EXPECT_TRUE(isShellDesktopWindowClass(L"ForegroundStaging"));
+}
 
-    // Windows 10/11 hidden-window OS helpers
+TEST_CASE(ProtectedProcesses_ProtectsHiddenWindowsOsHelpers) {
     EXPECT_TRUE(isProtectedSystemProcess(L"CompPkgSrv.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"DataExchangeHost.exe"));
     EXPECT_TRUE(isProtectedSystemProcess(L"MusNotifyIcon.exe"));
@@ -98,18 +100,19 @@ TEST_CASE(ProtectedProcesses_DetectsWindowsSystemPathsForHiddenHelpers) {
     EXPECT_TRUE(isProtectedWindowsSystemPath(
         L"C:\\Windows\\SystemApps\\Microsoft.Windows.Search_cw5n1h2txyewy\\SearchApp.exe"));
     EXPECT_TRUE(isProtectedWindowsSystemPath(L"C:\\Windows\\WinSxS\\x86_helper\\helper.exe"));
-    EXPECT_TRUE(isProtectedWindowsSystemPath(L"C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe"));
+    EXPECT_TRUE(isProtectedWindowsSystemPath(
+        L"C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe"));
     EXPECT_TRUE(isProtectedWindowsSystemPath(L"C:/Windows/servicing/TrustedInstaller.exe"));
 
-    // User & third-party app paths must NOT be treated as protected Windows system paths
     EXPECT_FALSE(isProtectedWindowsSystemPath(L""));
     EXPECT_FALSE(isProtectedWindowsSystemPath(L"C:\\Program Files\\Zalo\\Zalo.exe"));
-    EXPECT_FALSE(isProtectedWindowsSystemPath(L"C:\\Users\\Alice\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"));
+    EXPECT_FALSE(isProtectedWindowsSystemPath(
+        L"C:\\Users\\Alice\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"));
     EXPECT_FALSE(isProtectedWindowsSystemPath(L"D:\\Tools\\UniKey\\UniKeyNT.exe"));
     EXPECT_FALSE(isProtectedWindowsSystemPath(L"C:\\Program Files (x86)\\Steam\\steam.exe"));
 }
 
-TEST_CASE(ProtectedProcesses_ProtectsDiskFreezeSoftwareByNamePrefixAndPath) {
+TEST_CASE(ProtectedProcesses_ProtectsMajorDiskFreezeVendors) {
     // Deep Freeze (Faronics)
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"FrzState2k.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"FRZSTATE2K.EXE"));
@@ -123,23 +126,22 @@ TEST_CASE(ProtectedProcesses_ProtectsDiskFreezeSoftwareByNamePrefixAndPath) {
         L"custom_helper.exe",
         L"C:\\Program Files (x86)\\Faronics\\Deep Freeze\\Install C-0\\custom_helper.exe"));
 
-    // Shadow Defender
+    // Shadow Defender & Toolwiz Time Freeze
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ShadowDefender.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"DefenderDaemon.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"SDTray.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(
         L"helper.exe",
         L"C:\\Program Files\\Shadow Defender\\helper.exe"));
-
-    // Toolwiz Time Freeze
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ToolwizTimeFreeze.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"TimeFreeze.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ToolwizTimeFreeze2017.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(
         L"agent.exe",
         L"C:\\Program Files\\Toolwiz Time Freeze\\agent.exe"));
+}
 
-    // Well-known disk-freeze / rollback peers
+TEST_CASE(ProtectedProcesses_ProtectsDiskFreezePeersWithoutFalsePositives) {
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ShdTray.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ShdServ.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"RebootRestoreRx.exe"));
@@ -147,14 +149,23 @@ TEST_CASE(ProtectedProcesses_ProtectsDiskFreezeSoftwareByNamePrefixAndPath) {
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"DriveVaccine.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"RVSTray.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"ShadowUser.exe"));
-    EXPECT_TRUE(isProtectedDiskFreezeProcess(L"tray_agent.exe", L"C:\\Program Files\\ShadowUser\\tray_agent.exe"));
+    EXPECT_TRUE(isProtectedDiskFreezeProcess(
+        L"tray_agent.exe",
+        L"C:\\Program Files\\ShadowUser\\tray_agent.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"CTMTray.exe"));
     EXPECT_TRUE(isProtectedDiskFreezeProcess(L"CleanSlate.exe"));
 
-    // Normal user tray apps must NOT be falsely protected as disk-freeze software
-    EXPECT_FALSE(isProtectedDiskFreezeProcess(L"Zalo.exe", L"C:\\Users\\A\\AppData\\Local\\Zalo\\Zalo.exe"));
+    EXPECT_FALSE(isProtectedDiskFreezeProcess(
+        L"Zalo.exe",
+        L"C:\\Users\\A\\AppData\\Local\\Zalo\\Zalo.exe"));
     EXPECT_FALSE(isProtectedDiskFreezeProcess(L"UniKeyNT.exe", L"D:\\Tools\\UniKeyNT.exe"));
-    EXPECT_FALSE(isProtectedDiskFreezeProcess(L"Telegram.exe", L"C:\\Users\\A\\AppData\\Roaming\\Telegram\\Telegram.exe"));
-    EXPECT_FALSE(isProtectedDiskFreezeProcess(L"avpui.exe", L"C:\\Program Files\\Kaspersky\\avpui.exe"));
-    EXPECT_FALSE(isProtectedDiskFreezeProcess(L"nvtray.exe", L"C:\\Program Files\\NVIDIA Corporation\\nvtray.exe"));
+    EXPECT_FALSE(isProtectedDiskFreezeProcess(
+        L"Telegram.exe",
+        L"C:\\Users\\A\\AppData\\Roaming\\Telegram\\Telegram.exe"));
+    EXPECT_FALSE(isProtectedDiskFreezeProcess(
+        L"avpui.exe",
+        L"C:\\Program Files\\Kaspersky\\avpui.exe"));
+    EXPECT_FALSE(isProtectedDiskFreezeProcess(
+        L"nvtray.exe",
+        L"C:\\Program Files\\NVIDIA Corporation\\nvtray.exe"));
 }

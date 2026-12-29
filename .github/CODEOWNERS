@@ -1,0 +1,17 @@
+# Code ownership rules for window-kill-app (Stage 10 DIR-05)
+# Default repository maintainer
+* @le-van-thanh
+
+# Core portable domain logic & host unit tests
+/src/core/ @le-van-thanh
+/tests/unit/ @le-van-thanh
+
+# Native Win32 adapters & embedded resources
+/src/win32/ @le-van-thanh
+/resources/ @le-van-thanh
+
+# Build system, toolchains, CI & compatibility documentation
+/CMakeLists.txt @le-van-thanh
+/COMPATIBILITY.md @le-van-thanh
+/cmake/ @le-van-thanh
+/.github/ @le-van-thanh

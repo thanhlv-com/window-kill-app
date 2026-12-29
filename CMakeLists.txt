@@ -15,6 +15,7 @@ add_library(window_kill_core STATIC
     src/core/startup_policy.cpp
     src/core/screenshot_naming.cpp
     src/core/protected_processes.cpp
+    src/core/process_tree.cpp
     src/core/process_selector.cpp
     src/core/capture_destination.cpp
     src/core/readme_content.cpp
@@ -36,13 +37,17 @@ if(WIN32)
 
     add_executable(window-kill-app WIN32
         src/win32/main.cpp
-        src/win32/single_instance.cpp
-        src/win32/elevation.cpp
-        src/win32/hotkey_listener.cpp
-        src/win32/screenshot_capture.cpp
-        src/win32/tray_refresh.cpp
-        src/win32/process_terminator.cpp
-        src/win32/readme_writer.cpp
+        src/win32/system/executable_path.cpp
+        src/win32/lifecycle/single_instance.cpp
+        src/win32/lifecycle/elevation.cpp
+        src/win32/lifecycle/hotkey_listener.cpp
+        src/win32/lifecycle/readme_writer.cpp
+        src/win32/capture/desktop_resolver.cpp
+        src/win32/capture/wic_png_writer.cpp
+        src/win32/capture/screenshot_capture.cpp
+        src/win32/termination/window_enumerator.cpp
+        src/win32/termination/tray_refresh.cpp
+        src/win32/termination/process_terminator.cpp
         resources/app.rc
     )
 
@@ -98,7 +103,8 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         tests/unit/test_startup_policy.cpp
         tests/unit/test_screenshot_naming.cpp
         tests/unit/test_protected_processes.cpp
-        tests/unit/test_process_selector.cpp
+        tests/unit/test_process_selector_windows.cpp
+        tests/unit/test_process_selector_tray_and_freeze.cpp
         tests/unit/test_capture_destination.cpp
         tests/unit/test_readme_content.cpp
     )

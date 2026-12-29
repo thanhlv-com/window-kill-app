@@ -1,28 +1,29 @@
 #include "test_runner.hpp"
 
+#include <exception>
 #include <iostream>
 
 int main() {
-    int passed = 0;
-    int failed = 0;
+    int passedCount = 0;
+    int failedCount = 0;
 
-    for (const auto& tc : test::registry()) {
+    for (const auto& testCase : test::registry()) {
         try {
-            tc.fn();
-            std::cout << "[PASS] " << tc.name << "\n";
-            ++passed;
-        } catch (const std::exception& ex) {
-            std::cerr << "[FAIL] " << tc.name << " - " << ex.what() << "\n";
-            ++failed;
+            testCase.run();
+            std::cout << "[PASS] " << testCase.name << "\n";
+            ++passedCount;
+        } catch (const std::exception& exception) {
+            std::cerr << "[FAIL] " << testCase.name << " - " << exception.what() << "\n";
+            ++failedCount;
         } catch (...) {
-            std::cerr << "[FAIL] " << tc.name << " - unknown exception\n";
-            ++failed;
+            std::cerr << "[FAIL] " << testCase.name << " - unknown exception\n";
+            ++failedCount;
         }
     }
 
-    std::cout << "\nTotal: " << (passed + failed)
-              << ", Passed: " << passed
-              << ", Failed: " << failed << "\n";
+    std::cout << "\nTotal: " << (passedCount + failedCount)
+              << ", Passed: " << passedCount
+              << ", Failed: " << failedCount << "\n";
 
-    return failed == 0 ? 0 : 1;
+    return failedCount == 0 ? 0 : 1;
 }

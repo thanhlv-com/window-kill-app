@@ -18,11 +18,13 @@ struct LocalTimestamp {
 
 using FileExistsFn = std::function<bool(const std::wstring&)>;
 
-std::wstring formatScreenshotBaseName(const LocalTimestamp& ts);
+constexpr uint32_t kDefaultMaxFilenameAttempts = 1000;
+
+std::wstring formatScreenshotBaseName(const LocalTimestamp& timestamp);
 
 std::wstring buildUniqueScreenshotFilename(
-    const LocalTimestamp& ts,
+    const LocalTimestamp& timestamp,
     const FileExistsFn& existsFn,
-    uint32_t maxAttempts = 1000);
+    uint32_t maxAttempts = kDefaultMaxFilenameAttempts);
 
 }  // namespace core

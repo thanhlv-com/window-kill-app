@@ -2,40 +2,60 @@
 
 #include <iomanip>
 #include <sstream>
+#include <string_view>
 
 namespace core {
 
-std::wstring formatScreenshotBaseName(const LocalTimestamp& ts) {
-    std::wostringstream oss;
-    oss << L"screenshot_"
-        << std::setfill(L'0')
-        << std::setw(4) << ts.year
-        << std::setw(2) << ts.month
-        << std::setw(2) << ts.day
-        << L'_'
-        << std::setw(2) << ts.hour
-        << std::setw(2) << ts.minute
-        << std::setw(2) << ts.second
-        << L'_'
-        << std::setw(3) << ts.millisecond;
-    return oss.str();
+namespace {
+
+constexpr std::wstring_view kScreenshotPrefix = L"screenshot_";
+constexpr std::wstring_view kPngExtension = L".png";
+constexpr wchar_t kZeroPadChar = L'0';
+constexpr wchar_t kSegmentSeparator = L'_';
+constexpr int kYearWidth = 4;
+constexpr int kTwoDigitWidth = 2;
+constexpr int kMillisecondWidth = 3;
+
+}  // namespace
+
+std::wstring formatScreenshotBaseName(const LocalTimestamp& timestamp) {
+    std::wostringstream stream;
+
+    stream << kScreenshotPrefix
+           << std::setfill(kZeroPadChar)
+           << std::setw(kYearWidth) << timestamp.year
+           << std::setw(kTwoDigitWidth) << timestamp.month
+           << std::setw(kTwoDigitWidth) << timestamp.day
+           << kSegmentSeparator
+           << std::setw(kTwoDigitWidth) << timestamp.hour
+           << std::setw(kTwoDigitWidth) << timestamp.minute
+           << std::setw(kTwoDigitWidth) << timestamp.second
+           << kSegmentSeparator
+           << std::setw(kMillisecondWidth) << timestamp.millisecond;
+
+    return stream.str();
 }
 
 std::wstring buildUniqueScreenshotFilename(
-    const LocalTimestamp& ts,
+    const LocalTimestamp& timestamp,
     const FileExistsFn& existsFn,
     uint32_t maxAttempts) {
-    const std::wstring base = formatScreenshotBaseName(ts);
-    const std::wstring primary = base + L".png";
+    const std::wstring baseName = formatScreenshotBaseName(timestamp);
+    const std::wstring primaryName = baseName + std::wstring(kPngExtension);
 
-    if (!existsFn || !existsFn(primary)) {
-        return primary;
+    if (!existsFn || !existsFn(primaryName)) {
+        return primaryName;
     }
 
-    for (uint32_t idx = 1; idx <= maxAttempts; ++idx) {
-        std::wostringstream oss;
-        oss << base << L'_' << std::setfill(L'0') << std::setw(2) << idx << L".png";
-        const std::wstring candidate = oss.str();
+    for (uint32_t attemptIndex = 1; attemptIndex <= maxAttempts; ++attemptIndex) {
+        std::wostringstream stream;
+        stream << baseName
+               << kSegmentSeparator
+               << std::setfill(kZeroPadChar)
+               << std::setw(kTwoDigitWidth) << attemptIndex
+               << kPngExtension;
+
+        const std::wstring candidate = stream.str();
         if (!existsFn(candidate)) {
             return candidate;
         }

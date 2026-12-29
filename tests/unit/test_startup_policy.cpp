@@ -8,42 +8,42 @@ using core::decideAfterElevationAttempt;
 using core::decideInitialStartup;
 
 TEST_CASE(StartupPolicy_ExitsSilentlyWhenAlreadyRunning) {
-    StartupContext ctx{};
-    ctx.alreadyRunning = true;
-    ctx.isElevated = false;
-    ctx.noElevateFlag = false;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::ExitSilent);
+    StartupContext context{};
+    context.alreadyRunning = true;
+    context.isElevated = false;
+    context.noElevateFlag = false;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::ExitSilent);
 
-    ctx.isElevated = true;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::ExitSilent);
+    context.isElevated = true;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::ExitSilent);
 }
 
 TEST_CASE(StartupPolicy_RunsElevatedWhenAlreadyAdmin) {
-    StartupContext ctx{};
-    ctx.alreadyRunning = false;
-    ctx.isElevated = true;
-    ctx.noElevateFlag = false;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::RunElevated);
+    StartupContext context{};
+    context.alreadyRunning = false;
+    context.isElevated = true;
+    context.noElevateFlag = false;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::RunElevated);
 
-    // Elevated relaunch also carries --no-elevate guard flag
-    ctx.noElevateFlag = true;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::RunElevated);
+    // Elevated relaunch also carries --no-elevate guard flag.
+    context.noElevateFlag = true;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::RunElevated);
 }
 
 TEST_CASE(StartupPolicy_RequestsElevationByDefaultForStandardUser) {
-    StartupContext ctx{};
-    ctx.alreadyRunning = false;
-    ctx.isElevated = false;
-    ctx.noElevateFlag = false;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::RequestElevation);
+    StartupContext context{};
+    context.alreadyRunning = false;
+    context.isElevated = false;
+    context.noElevateFlag = false;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::RequestElevation);
 }
 
 TEST_CASE(StartupPolicy_FallsBackToStandardWhenNoElevateFlagPresent) {
-    StartupContext ctx{};
-    ctx.alreadyRunning = false;
-    ctx.isElevated = false;
-    ctx.noElevateFlag = true;
-    EXPECT_EQ(decideInitialStartup(ctx), StartupDecision::RunStandardFallback);
+    StartupContext context{};
+    context.alreadyRunning = false;
+    context.isElevated = false;
+    context.noElevateFlag = true;
+    EXPECT_EQ(decideInitialStartup(context), StartupDecision::RunStandardFallback);
 }
 
 TEST_CASE(StartupPolicy_AfterElevationAttemptExitsOnSuccessAndFallsBackOnDecline) {

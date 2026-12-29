@@ -14,8 +14,8 @@ struct CaptureDestinationContext {
 
 std::wstring appendImageSubdirectory(std::wstring_view desktopDir);
 
-std::wstring resolveCaptureImageDirectory(const CaptureDestinationContext& ctx);
+std::wstring resolveCaptureImageDirectory(const CaptureDestinationContext& context);
 
-std::wstring quoteWin32CommandLineArg(std::wstring_view arg);
+std::wstring quoteWin32CommandLineArg(std::wstring_view argument);
 
 }  // namespace core

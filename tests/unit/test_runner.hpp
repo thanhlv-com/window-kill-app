@@ -1,18 +1,17 @@
 #pragma once
 
-#include <exception>
 #include <functional>
-#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace test {
 
 struct TestCase {
     std::string name;
-    std::function<void()> fn;
+    std::function<void()> run;
 };
 
 inline std::vector<TestCase>& registry() {
@@ -21,15 +20,15 @@ inline std::vector<TestCase>& registry() {
 }
 
 struct Registrar {
-    Registrar(const char* name, std::function<void()> fn) {
-        registry().push_back(TestCase{name, std::move(fn)});
+    Registrar(const char* name, std::function<void()> run) {
+        registry().push_back(TestCase{name, std::move(run)});
     }
 };
 
-inline void fail(const char* expr, const char* file, int line) {
-    std::ostringstream oss;
-    oss << file << ":" << line << ": assertion failed: " << expr;
-    throw std::runtime_error(oss.str());
+inline void fail(const char* expression, const char* file, int line) {
+    std::ostringstream stream;
+    stream << file << ":" << line << ": assertion failed: " << expression;
+    throw std::runtime_error(stream.str());
 }
 
 }  // namespace test
@@ -39,14 +38,14 @@ inline void fail(const char* expr, const char* file, int line) {
     static ::test::Registrar test_reg_##name(#name, &test_fn_##name);     \
     static void test_fn_##name()
 
-#define EXPECT_TRUE(expr)                                                 \
+#define EXPECT_TRUE(expression)                                           \
     do {                                                                  \
-        if (!(expr)) {                                                    \
-            ::test::fail(#expr, __FILE__, __LINE__);                      \
+        if (!(expression)) {                                              \
+            ::test::fail(#expression, __FILE__, __LINE__);                \
         }                                                                 \
     } while (false)
 
-#define EXPECT_FALSE(expr) EXPECT_TRUE(!(expr))
+#define EXPECT_FALSE(expression) EXPECT_TRUE(!(expression))
 
 #define EXPECT_EQ(actual, expected)                                       \
     do {                                                                  \

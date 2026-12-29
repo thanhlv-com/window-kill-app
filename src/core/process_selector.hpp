@@ -38,11 +38,14 @@ struct KillPlan {
     std::vector<uint64_t> explorerWindowsToClose;
 };
 
-KillPlan buildKillPlan(
-    const std::vector<WindowDescriptor>& windows,
-    const std::vector<ProcessDescriptor>& processes,
-    uint32_t currentPid,
-    uint32_t currentSessionId,
-    TerminationScope scope = TerminationScope::OpenWindowsOnly);
+struct KillPlanRequest {
+    const std::vector<WindowDescriptor>* windows = nullptr;
+    const std::vector<ProcessDescriptor>* processes = nullptr;
+    uint32_t currentPid = 0;
+    uint32_t currentSessionId = 0;
+    TerminationScope scope = TerminationScope::OpenWindowsOnly;
+};
+
+KillPlan buildKillPlan(const KillPlanRequest& request);
 
 }  // namespace core
