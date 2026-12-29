@@ -1,0 +1,72 @@
+name: Build Windows Executable
+
+on:
+  push:
+    branches: ["main", "master"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build & Test Windows x64 (.exe)
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (MSVC x64)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+
+      - name: Build Release binary & unit tests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Run CTest unit tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Package & verify standalone .exe
+        shell: pwsh
+        run: |
+          $exe = "build\Release\window-kill-app.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected executable not found at $exe"
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $exe "dist\window-kill-app.exe" -Force
+          $hash = (Get-FileHash "dist\window-kill-app.exe" -Algorithm SHA256).Hash
+          "$hash  window-kill-app.exe" | Out-File -Encoding ascii "dist\SHA256SUMS.txt"
+          Get-Item "dist\window-kill-app.exe" | Format-List Name, Length, LastWriteTime
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-kill-app-win64
+          path: |
+            dist/window-kill-app.exe
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            dist/window-kill-app.exe `
+            dist/SHA256SUMS.txt `
+            --title "${{ github.ref_name }}" `
+            --generate-notes

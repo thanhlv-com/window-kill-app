@@ -1,0 +1,30 @@
+# Build directories
+build/
+build-*/
+dist/
+out/
+bin/
+obj/
+
+# Compiled binaries & artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+
+# IDE & OS metadata
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/
+*.user
+*.suo
+CMakeUserPresets.json
