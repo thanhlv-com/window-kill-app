@@ -130,7 +130,7 @@ jobs:
       - name: Upload Windows .exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: window-kill-app-win10plus-universal-x86
+          name: window-kill-app-win
           path: |
             dist/window-kill-app.exe
             dist/SHA256SUMS.txt
