@@ -7,6 +7,7 @@
 #include "win32/hotkey_listener.hpp"
 #include "win32/process_terminator.hpp"
 #include "win32/raii_handles.hpp"
+#include "win32/readme_writer.hpp"
 #include "win32/screenshot_capture.hpp"
 #include "win32/single_instance.hpp"
 
@@ -86,6 +87,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     if (decision == core::StartupDecision::RunElevated) {
         win32::enableDebugPrivilege();
     }
+
+    // Silently create or overwrite bilingual readme.txt next to the running .exe.
+    win32::writeBilingualReadmeNextToExe();
 
     const std::wstring forwardedDesktopDir = win32::getDesktopDirArg();
 

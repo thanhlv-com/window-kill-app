@@ -17,6 +17,7 @@ add_library(window_kill_core STATIC
     src/core/protected_processes.cpp
     src/core/process_selector.cpp
     src/core/capture_destination.cpp
+    src/core/readme_content.cpp
 )
 
 target_include_directories(window_kill_core PUBLIC
@@ -24,7 +25,7 @@ target_include_directories(window_kill_core PUBLIC
 )
 
 if(MSVC)
-    target_compile_options(window_kill_core PRIVATE /W4 /permissive-)
+    target_compile_options(window_kill_core PRIVATE /W4 /permissive- /utf-8)
 else()
     target_compile_options(window_kill_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -40,6 +41,7 @@ if(WIN32)
         src/win32/hotkey_listener.cpp
         src/win32/screenshot_capture.cpp
         src/win32/process_terminator.cpp
+        src/win32/readme_writer.cpp
         resources/app.rc
     )
 
@@ -71,7 +73,7 @@ if(WIN32)
 
     if(MSVC)
         target_compile_options(window-kill-app PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive->)
+            $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8>)
         # Manifest is embedded directly via resources/app.rc
         target_link_options(window-kill-app PRIVATE /MANIFEST:NO /SUBSYSTEM:WINDOWS)
     elseif(MINGW)
@@ -97,12 +99,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         tests/unit/test_protected_processes.cpp
         tests/unit/test_process_selector.cpp
         tests/unit/test_capture_destination.cpp
+        tests/unit/test_readme_content.cpp
     )
 
     target_link_libraries(unit_tests PRIVATE window_kill_core)
 
     if(MSVC)
-        target_compile_options(unit_tests PRIVATE /W4 /permissive-)
+        target_compile_options(unit_tests PRIVATE /W4 /permissive- /utf-8)
     else()
         target_compile_options(unit_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
