@@ -16,6 +16,7 @@ struct WindowDescriptor {
     bool isToolWindow = false;
     bool isAppWindow = false;
     bool hasOwnerWindow = false;
+    bool isOnOtherVirtualDesktop = false;
 };
 
 struct ProcessDescriptor {

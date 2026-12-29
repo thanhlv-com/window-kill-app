@@ -45,6 +45,9 @@ bool isProtectedSystemProcess(std::wstring_view imageName) {
         L"searchapp.exe",
         L"searchui.exe",
         L"textinputhost.exe",
+        L"windowsinternal.composableshell.experiences.textinput.inputapp.exe",
+        L"tabtip.exe",
+        L"shellhost.exe",
         L"lockapp.exe",
         L"logonui.exe",
         L"applicationframehost.exe",
@@ -53,7 +56,12 @@ bool isProtectedSystemProcess(std::wstring_view imageName) {
         L"nissrv.exe",
         L"securityhealthservice.exe",
         L"securityhealthsystray.exe",
+        L"securityhealthhost.exe",
         L"systemsettingsbroker.exe",
+        L"credentialuibroker.exe",
+        L"useroobebroker.exe",
+        L"pickerhost.exe",
+        L"backgroundtaskhost.exe",
         L"dashost.exe",
         L"spoolsv.exe",
         L"wlanext.exe",
@@ -61,6 +69,9 @@ bool isProtectedSystemProcess(std::wstring_view imageName) {
         L"dllhost.exe",
         L"widgetservice.exe",
         L"widgets.exe",
+        L"widgetboard.exe",
+        L"crossdeviceresume.exe",
+        L"crossdeviceservice.exe",
         L"smartscreen.exe",
         L"consent.exe"
     };
@@ -104,7 +115,13 @@ bool isShellDesktopWindowClass(std::wstring_view className) {
         L"shell_secondarytraywnd",
         L"notifyiconoverflowwindow",
         L"edgeuiinputtopwndclass",
-        L"dummy dwm listener window"
+        L"dummy dwm listener window",
+        L"xamlexplorerhostislandwindow",
+        L"top level window for overflow xaml island",
+        L"tasklistthumbnailwnd",
+        L"shell_inputswitchtopwindow",
+        L"multitaskingviewframe",
+        L"foregroundstaging"
     };
 
     const std::wstring lowered = toLowerAscii(className);

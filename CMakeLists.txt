@@ -16,6 +16,7 @@ add_library(window_kill_core STATIC
     src/core/screenshot_naming.cpp
     src/core/protected_processes.cpp
     src/core/process_selector.cpp
+    src/core/capture_destination.cpp
 )
 
 target_include_directories(window_kill_core PUBLIC
@@ -95,6 +96,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         tests/unit/test_screenshot_naming.cpp
         tests/unit/test_protected_processes.cpp
         tests/unit/test_process_selector.cpp
+        tests/unit/test_capture_destination.cpp
     )
 
     target_link_libraries(unit_tests PRIVATE window_kill_core)

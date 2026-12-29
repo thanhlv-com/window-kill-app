@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/capture_destination.hpp"
 #include "win32/raii_handles.hpp"
 
 namespace win32 {
@@ -73,21 +74,52 @@ bool hasNoElevateArg() noexcept {
     return found;
 }
 
-bool requestSelfElevation() noexcept {
-    const std::wstring exePath = getCurrentExecutablePath();
-    if (exePath.empty()) {
-        return false;
+std::wstring getDesktopDirArg() {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv == nullptr) {
+        return {};
     }
 
-    SHELLEXECUTEINFOW sei{};
-    sei.cbSize = sizeof(SHELLEXECUTEINFOW);
-    sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
-    sei.lpVerb = L"runas";
-    sei.lpFile = exePath.c_str();
-    sei.lpParameters = kNoElevateArg;
-    sei.nShow = SW_HIDE;
+    std::wstring result;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::wcscmp(argv[i], kDesktopDirArg) == 0) {
+            result = argv[i + 1];
+            break;
+        }
+    }
 
-    return ShellExecuteExW(&sei) != FALSE;
+    LocalFree(argv);
+    return result;
+}
+
+bool requestSelfElevation(std::wstring_view desktopDir) noexcept {
+    try {
+        const std::wstring exePath = getCurrentExecutablePath();
+        if (exePath.empty()) {
+            return false;
+        }
+
+        std::wstring parameters(kNoElevateArg);
+        if (!desktopDir.empty()) {
+            parameters.push_back(L' ');
+            parameters += kDesktopDirArg;
+            parameters.push_back(L' ');
+            parameters += core::quoteWin32CommandLineArg(desktopDir);
+        }
+
+        SHELLEXECUTEINFOW sei{};
+        sei.cbSize = sizeof(SHELLEXECUTEINFOW);
+        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+        sei.lpVerb = L"runas";
+        sei.lpFile = exePath.c_str();
+        sei.lpParameters = parameters.c_str();
+        sei.nShow = SW_HIDE;
+
+        return ShellExecuteExW(&sei) != FALSE;
+    } catch (...) {
+        return false;
+    }
 }
 
 bool enableDebugPrivilege() noexcept {

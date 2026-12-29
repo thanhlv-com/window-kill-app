@@ -159,3 +159,58 @@ TEST_CASE(ProcessSelector_IgnoresToolWindowsUnlessMarkedAppWindow) {
     EXPECT_TRUE(containsPid(plan.pidsToTerminate, 1101));
     EXPECT_EQ(plan.pidsToTerminate.size(), static_cast<size_t>(1));
 }
+
+TEST_CASE(ProcessSelector_ClosesAppsAcrossOtherVirtualDesktopsWhileSkippingSuspendedGhosts) {
+    const uint32_t kSelfPid = 900;
+    const uint32_t kSession = 1;
+
+    std::vector<ProcessDescriptor> procs = {
+        {200, 4, kSession, L"explorer.exe"},
+        {kSelfPid, 200, kSession, L"window-kill-app.exe"},
+        {800, 200, kSession, L"ApplicationFrameHost.exe"},
+        // Win32 app open on Virtual Desktop 2
+        {1200, 200, kSession, L"code.exe"},
+        {1201, 1200, kSession, L"code.exe"},
+        // UWP app open on Virtual Desktop 2
+        {1210, 200, kSession, L"PhotosApp.exe"},
+        // Suspended UWP ghost cloaked on current desktop (isOnOtherVirtualDesktop == false)
+        {1220, 200, kSession, L"SuspendedStoreApp.exe"},
+        // Hidden app-cloaked window (isCloaked == true, isOnOtherVirtualDesktop == false)
+        {1230, 200, kSession, L"background_helper.exe"},
+        // Win11 ShellHost (protected even if visible)
+        {1240, 200, kSession, L"ShellHost.exe"}
+    };
+
+    std::vector<WindowDescriptor> windows = {
+        // Win32 app on Virtual Desktop 2 (shell-cloaked + isOnOtherVirtualDesktop = true)
+        {60, 1201, {}, L"Chrome_WidgetWin_1", true, true, false, false, false, true},
+        // UWP app on Virtual Desktop 2
+        {61, 800, {1210}, L"ApplicationFrameWindow", true, true, false, false, false, true},
+        // File Explorer window on Virtual Desktop 2
+        {62, 200, {}, L"CabinetWClass", true, true, false, false, false, true},
+        // Suspended UWP ghost on current desktop
+        {63, 800, {1220}, L"ApplicationFrameWindow", true, true, false, false, false, false},
+        // App-cloaked background window
+        {64, 1230, {}, L"HelperWnd", true, true, false, false, false, false},
+        // Win11 ShellHost window
+        {65, 1240, {}, L"XamlExplorerHostIslandWindow", true, false, false, false, false, false}
+    };
+
+    const KillPlan plan = buildKillPlan(windows, procs, kSelfPid, kSession);
+
+    // Win32 app tree + UWP app on Virtual Desktop 2 must be killed
+    EXPECT_TRUE(containsPid(plan.pidsToTerminate, 1200));
+    EXPECT_TRUE(containsPid(plan.pidsToTerminate, 1201));
+    EXPECT_TRUE(containsPid(plan.pidsToTerminate, 1210));
+    EXPECT_EQ(plan.pidsToTerminate.size(), static_cast<size_t>(3));
+
+    // Suspended UWP ghost, app-cloaked helper, ApplicationFrameHost, explorer, and ShellHost preserved
+    EXPECT_FALSE(containsPid(plan.pidsToTerminate, 800));
+    EXPECT_FALSE(containsPid(plan.pidsToTerminate, 1220));
+    EXPECT_FALSE(containsPid(plan.pidsToTerminate, 1230));
+    EXPECT_FALSE(containsPid(plan.pidsToTerminate, 1240));
+
+    // File Explorer folder on Virtual Desktop 2 closed via WM_CLOSE
+    EXPECT_EQ(plan.explorerWindowsToClose.size(), static_cast<size_t>(1));
+    EXPECT_TRUE(containsHandle(plan.explorerWindowsToClose, 62));
+}

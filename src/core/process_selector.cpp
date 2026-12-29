@@ -12,7 +12,11 @@ namespace core {
 namespace {
 
 bool isOpenAppWindow(const WindowDescriptor& win) noexcept {
-    if (!win.isVisible || win.isCloaked) {
+    if (!win.isVisible) {
+        return false;
+    }
+
+    if (win.isCloaked && !win.isOnOtherVirtualDesktop) {
         return false;
     }
 

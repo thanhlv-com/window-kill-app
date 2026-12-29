@@ -5,8 +5,11 @@
 #include <shlobj.h>
 #include <wincodec.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
+#include "core/capture_destination.hpp"
 #include "core/screenshot_naming.hpp"
 #include "win32/raii_handles.hpp"
 
@@ -14,23 +17,111 @@ namespace win32 {
 
 namespace {
 
-std::wstring resolveDesktopImageDirectory() {
+std::wstring resolveKnownDesktopForToken(HANDLE token) {
     CoTaskMemPtr<wchar_t> desktopPath;
     if (FAILED(SHGetKnownFolderPath(
             FOLDERID_Desktop,
             KF_FLAG_DEFAULT,
-            nullptr,
+            token,
             desktopPath.put())) ||
         desktopPath.get() == nullptr) {
         return {};
     }
 
-    std::wstring dir(desktopPath.get());
-    if (!dir.empty() && dir.back() != L'\\' && dir.back() != L'/') {
-        dir.push_back(L'\\');
+    return std::wstring(desktopPath.get());
+}
+
+bool readTokenUserBuffer(HANDLE token, std::vector<uint8_t>& buffer) {
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    if (needed == 0 || GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+        return false;
     }
-    dir += L"image";
-    return dir;
+
+    buffer.resize(needed);
+    return GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed) != FALSE;
+}
+
+bool inspectInteractiveShellDesktop(
+    bool& isCrossAccountElevation,
+    std::wstring& shellUserDesktopDir) {
+    isCrossAccountElevation = false;
+    shellUserDesktopDir.clear();
+
+    HWND shellHwnd = GetShellWindow();
+    if (shellHwnd == nullptr) {
+        return false;
+    }
+
+    DWORD shellPid = 0;
+    GetWindowThreadProcessId(shellHwnd, &shellPid);
+    if (shellPid == 0) {
+        return false;
+    }
+
+    UniqueHandle shellProc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, shellPid));
+    if (!shellProc.valid()) {
+        return false;
+    }
+
+    HANDLE rawShellToken = nullptr;
+    if (OpenProcessToken(
+            shellProc.get(),
+            TOKEN_QUERY | TOKEN_DUPLICATE,
+            &rawShellToken) == FALSE) {
+        return false;
+    }
+    UniqueHandle shellToken(rawShellToken);
+
+    HANDLE rawSelfToken = nullptr;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &rawSelfToken) == FALSE) {
+        return false;
+    }
+    UniqueHandle selfToken(rawSelfToken);
+
+    std::vector<uint8_t> shellUserBuf;
+    std::vector<uint8_t> selfUserBuf;
+    if (!readTokenUserBuffer(shellToken.get(), shellUserBuf) ||
+        !readTokenUserBuffer(selfToken.get(), selfUserBuf)) {
+        return false;
+    }
+
+    const auto* shellUser = reinterpret_cast<const TOKEN_USER*>(shellUserBuf.data());
+    const auto* selfUser = reinterpret_cast<const TOKEN_USER*>(selfUserBuf.data());
+    if (EqualSid(shellUser->User.Sid, selfUser->User.Sid) != FALSE) {
+        return true;
+    }
+
+    isCrossAccountElevation = true;
+
+    HANDLE rawImpToken = nullptr;
+    if (DuplicateTokenEx(
+            shellToken.get(),
+            TOKEN_QUERY | TOKEN_IMPERSONATE,
+            nullptr,
+            SecurityImpersonation,
+            TokenImpersonation,
+            &rawImpToken) == FALSE) {
+        return true;
+    }
+    UniqueHandle impToken(rawImpToken);
+
+    shellUserDesktopDir = resolveKnownDesktopForToken(impToken.get());
+    return true;
+}
+
+std::wstring resolveDesktopImageDirectory(std::wstring_view forwardedDesktopDir) {
+    core::CaptureDestinationContext ctx{};
+    ctx.forwardedDesktopDir = std::wstring(forwardedDesktopDir);
+
+    if (ctx.forwardedDesktopDir.empty()) {
+        inspectInteractiveShellDesktop(ctx.isCrossAccountElevation, ctx.shellUserDesktopDir);
+        if (!ctx.isCrossAccountElevation) {
+            ctx.currentProcessDesktopDir = resolveCurrentUserDesktopDirectory();
+        }
+    }
+
+    return core::resolveCaptureImageDirectory(ctx);
 }
 
 bool ensureDirectoryExists(const std::wstring& dir) noexcept {
@@ -112,9 +203,13 @@ bool saveBitmapAsPng(HBITMAP bitmap, UINT width, UINT height, const std::wstring
 
 }  // namespace
 
-bool captureScreenshotToDesktopImage() noexcept {
+std::wstring resolveCurrentUserDesktopDirectory() {
+    return resolveKnownDesktopForToken(nullptr);
+}
+
+bool captureScreenshotToDesktopImage(std::wstring_view forwardedDesktopDir) noexcept {
     try {
-        const std::wstring imageDir = resolveDesktopImageDirectory();
+        const std::wstring imageDir = resolveDesktopImageDirectory(forwardedDesktopDir);
         if (!ensureDirectoryExists(imageDir)) {
             return false;
         }

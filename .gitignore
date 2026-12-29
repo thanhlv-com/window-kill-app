@@ -27,4 +27,6 @@ Thumbs.db
 .idea/
 *.user
 *.suo
+*.pfx
+*.p12
 CMakeUserPresets.json

@@ -1,5 +1,7 @@
 #include <windows.h>
 
+#include <string>
+
 #include "core/startup_policy.hpp"
 #include "win32/elevation.hpp"
 #include "win32/hotkey_listener.hpp"
@@ -11,7 +13,7 @@
 namespace {
 
 void configurePerMonitorDpiAwareness() noexcept {
-    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is defined as ((HANDLE)-4) on Windows 10 1703+.
+    // 1. Windows 10 1703+ & Windows 11: Per-Monitor V2 DPI Awareness ((HANDLE)-4).
     using SetDpiCtxFn = BOOL(WINAPI*)(HANDLE);
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
     if (user32 != nullptr) {
@@ -22,6 +24,25 @@ void configurePerMonitorDpiAwareness() noexcept {
             return;
         }
     }
+
+    // 2. Windows 8.1 & Windows 10 1507-1607: Per-Monitor V1 DPI Awareness (PROCESS_PER_MONITOR_DPI_AWARE = 2).
+    using SetProcessDpiAwarenessFn = HRESULT(WINAPI*)(int);
+    HMODULE shcore = LoadLibraryW(L"shcore.dll");
+    if (shcore != nullptr) {
+        auto fn = reinterpret_cast<SetProcessDpiAwarenessFn>(
+            GetProcAddress(shcore, "SetProcessDpiAwareness"));
+        bool applied = false;
+        if (fn != nullptr) {
+            const HRESULT hr = fn(2);
+            applied = SUCCEEDED(hr) || hr == E_ACCESSDENIED;
+        }
+        FreeLibrary(shcore);
+        if (applied) {
+            return;
+        }
+    }
+
+    // 3. Last-resort fallback: System DPI Awareness.
     SetProcessDPIAware();
 }
 
@@ -32,7 +53,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     configurePerMonitorDpiAwareness();
 
-    // Initialize COM on the main STA thread (used by ShellExecuteExW and WIC PNG encoder).
+    // Initialize COM on the main STA thread (used by ShellExecuteExW, WIC PNG encoder, IVirtualDesktopManager).
     win32::ComInitializer comInit(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     // Evaluate startup policy: single-instance check BEFORE prompting UAC.
@@ -47,7 +68,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
 
     if (decision == core::StartupDecision::RequestElevation) {
-        const bool launchedElevated = win32::requestSelfElevation();
+        // Capture the interactive user's Desktop BEFORE UAC elevation (supports Over-the-Shoulder UAC).
+        const std::wstring interactiveDesktopDir = win32::resolveCurrentUserDesktopDirectory();
+        const bool launchedElevated = win32::requestSelfElevation(interactiveDesktopDir);
         decision = core::decideAfterElevationAttempt(launchedElevated);
         if (decision == core::StartupDecision::ExitSilent) {
             return 0;
@@ -64,10 +87,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         win32::enableDebugPrivilege();
     }
 
+    const std::wstring forwardedDesktopDir = win32::getDesktopDirArg();
+
     win32::HotkeyListener listener;
     if (!listener.initialize(
             hInstance,
-            []() { win32::captureScreenshotToDesktopImage(); },
+            [forwardedDesktopDir]() { win32::captureScreenshotToDesktopImage(forwardedDesktopDir); },
             []() { win32::forceTerminateOpenApps(); })) {
         return 0;
     }
